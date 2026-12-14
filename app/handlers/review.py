@@ -1,3 +1,4 @@
+import html
 from aiogram import Router, F
 from aiogram.types import CallbackQuery, Message
 from aiogram.fsm.context import FSMContext
@@ -102,6 +103,7 @@ async def owner_decision(call: CallbackQuery):
             selectinload(Submission.student), selectinload(Submission.homework)
         ).where(Submission.id == grade.submission_id))
         evaluator = await session.get(User, grade.evaluator_id)
+        version = await session.get(WorkVersion, grade.version_id)
         student_id = sub.student_id
         student_name = sub.student.full_name
         student_username = sub.student.username
@@ -120,11 +122,11 @@ async def owner_decision(call: CallbackQuery):
         await session.commit()
     if action == "approve":
         public_text = (f"🌷 <b>Результат домашнего задания</b>\n"
-                       f"Ученик: {student_name} (@{student_username or 'нет username'})\n"
-                       f"Задание: {homework_title}\nОценка: <b>{score_value}/10</b>\n"
-                       f"Проверяющий: {evaluator_name} (@{evaluator_username or 'нет username'})\n"
-                       f"Комментарий: {comment_value or '—'}\n\nLavender Dream ♡")
-        await call.bot.send_message(settings.life_channel_id, public_text, parse_mode="HTML")
+                       f"Ученик: {html.escape(student_name)} (@{html.escape(student_username or 'нет username')})\n"
+                       f"Задание: {html.escape(homework_title)}\nОценка: <b>{score_value}/10</b>\n"
+                       f"Проверяющий: {html.escape(evaluator_name)} (@{html.escape(evaluator_username or 'нет username')})\n"
+                       f"Комментарий: {html.escape(comment_value or '—')}\n\nLavender Dream ♡")
+        await call.bot.send_photo(settings.life_channel_id, version.file_id, caption=public_text, parse_mode="HTML")
         await call.bot.send_message(student_id, f"🌷 Твоя работа одобрена!\nЗадание: {homework_title}\nОценка: {score_value}/10\n{comment_value or ''}")
         await call.message.edit_caption((call.message.caption or "") + "\n\n✅ Одобрено и опубликовано.", reply_markup=None)
     else:
