@@ -12,7 +12,7 @@ from app.config import settings
 router = Router()
 
 async def can_admin(user_id: int) -> bool:
-    if user_id == settings.owner_id:
+    if settings.is_owner(user_id):
         return True
     async with SessionLocal() as session:
         user = await session.get(User, user_id)
@@ -90,7 +90,7 @@ async def list_works(call: CallbackQuery):
             selectinload(Submission.homework)
         ).order_by(Submission.created_at.desc()).limit(30))).all()
         viewer = await session.get(User, call.from_user.id)
-        can_review = call.from_user.id == settings.owner_id or bool(viewer and viewer.is_evaluator)
+        can_review = settings.is_owner(call.from_user.id) or bool(viewer and viewer.is_evaluator)
         for sub in rows:
             caption = (f"Работа #{sub.id} · {sub.homework.title}\n"
                        f"Ученик: {sub.student.full_name} (@{sub.student.username or 'нет username'})\n"
