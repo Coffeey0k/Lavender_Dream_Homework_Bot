@@ -29,12 +29,13 @@ async def initialize_database() -> None:
         await conn.run_sync(Base.metadata.create_all)
 
     async with SessionLocal() as session:
-        owner = await session.get(User, settings.owner_id)
-        if owner is None:
-            owner = User(id=settings.owner_id, full_name="Владелец")
-            session.add(owner)
-        owner.is_admin = True
-        owner.is_evaluator = True
+        for owner_id in settings.owner_ids:
+            owner = await session.get(User, owner_id)
+            if owner is None:
+                owner = User(id=owner_id, full_name="Владелец")
+                session.add(owner)
+            owner.is_admin = True
+            owner.is_evaluator = True
         await session.commit()
     logger.info("Database initialized")
 
