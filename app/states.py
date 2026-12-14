@@ -15,3 +15,7 @@ class ReviewFlow(StatesGroup):
 
 class RoleFlow(StatesGroup):
     user_id = State()
+
+class BroadcastFlow(StatesGroup):
+    text = State()
+    media = State()
