@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.db import SessionLocal
-from app.models import User, Submission, Grade
+from app.models import User, Submission, Grade, WorkVersion
 from app.states import ReviewFlow
 from app.keyboards import owner_grade_actions
 from app.config import settings
@@ -71,7 +71,7 @@ async def comment(message: Message, state: FSMContext):
         sub.status = "Ожидает одобрения владельца"
         await session.flush()
         grade_id = grade.id
-        version = await session.get(__import__("app.models", fromlist=["WorkVersion"]).WorkVersion, data["version_id"])
+        version = await session.get(WorkVersion, data["version_id"])
         student_name = sub.student.full_name
         student_username = sub.student.username
         homework_title = sub.homework.title
