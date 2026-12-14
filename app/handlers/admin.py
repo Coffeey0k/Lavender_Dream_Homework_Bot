@@ -2,6 +2,7 @@ from aiogram import Router, F
 from aiogram.types import Message, CallbackQuery
 from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from app.db import SessionLocal
 from app.models import User, Homework, Submission
 from app.states import HomeworkWizard, RoleFlow, BroadcastFlow
@@ -84,9 +85,21 @@ async def list_works(call: CallbackQuery):
     if not await can_admin(call.from_user.id): return await call.answer("Нет доступа", show_alert=True)
     from app.keyboards import grade_actions
     async with SessionLocal() as session:
-        rows = (await session.scalars(select(Submission).order_by(Submission.created_at.desc()).limit(30))).all()
+        rows = (await session.scalars(select(Submission).options(
+            selectinload(Submission.versions), selectinload(Submission.student),
+            selectinload(Submission.homework)
+        ).order_by(Submission.created_at.desc()).limit(30))).all()
+        viewer = await session.get(User, call.from_user.id)
+        can_review = call.from_user.id == settings.owner_id or bool(viewer and viewer.is_evaluator)
         for sub in rows:
-            await call.message.answer(f"Работа #{sub.id} · ученик {sub.student_id} · {sub.status}", reply_markup=grade_actions(sub.id))
+            caption = (f"Работа #{sub.id} · {sub.homework.title}\n"
+                       f"Ученик: {sub.student.full_name} (@{sub.student.username or 'нет username'})\n"
+                       f"Статус: {sub.status}\nВерсий: {len(sub.versions)}")
+            markup = grade_actions(sub.id) if can_review and sub.status in ("Ожидает проверки", "На проверке") else None
+            if sub.versions:
+                await call.message.answer_photo(sub.versions[-1].file_id, caption=caption, reply_markup=markup)
+            else:
+                await call.message.answer(caption, reply_markup=markup)
     if not rows: await call.message.answer("Работ пока нет.")
     await call.answer()
 
