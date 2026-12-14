@@ -85,8 +85,17 @@ async def comment(message: Message, state: FSMContext):
                f"Задание: {homework_title}\nУченик: {student_name} (@{student_username or 'нет username'})\n"
                f"Проверяющий: {evaluator_name} (@{evaluator_username or 'нет username'})\n"
                f"Оценка: {data['score']}/10\nКомментарий: {note or '—'}")
-    await message.bot.send_photo(settings.owner_id, version.file_id, caption=caption,
-                                 reply_markup=owner_grade_actions(grade_id))
+    for owner_id in settings.owner_ids:
+        try:
+            await message.bot.send_photo(
+                owner_id,
+                version.file_id,
+                caption=caption,
+                reply_markup=owner_grade_actions(grade_id),
+            )
+        except Exception:
+            # Continue notifying the remaining owners if one account is unreachable.
+            continue
     await state.clear()
     await message.answer("Оценка отправлена владельцу на одобрение.")
 
