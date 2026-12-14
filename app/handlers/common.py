@@ -11,7 +11,7 @@ router = Router()
 
 @router.message(CommandStart())
 async def start(message: Message):
-    is_owner = message.from_user.id == settings.owner_id
+    is_owner = settings.is_owner(message.from_user.id)
     is_admin = False
 
     async with SessionLocal() as session:
