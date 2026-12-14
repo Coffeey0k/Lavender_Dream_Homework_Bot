@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -24,6 +24,7 @@ class Homework(Base):
 
 class Submission(Base):
     __tablename__ = "submissions"
+    __table_args__ = (UniqueConstraint("homework_id", "student_id", name="uq_submission_homework_student"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     homework_id: Mapped[int] = mapped_column(ForeignKey("homeworks.id"))
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
