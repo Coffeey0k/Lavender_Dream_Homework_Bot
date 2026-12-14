@@ -14,7 +14,7 @@ from app.config import settings
 router = Router()
 
 async def can_evaluate(user_id: int) -> bool:
-    if user_id == settings.owner_id:
+    if settings.is_owner(user_id):
         return True
     async with SessionLocal() as session:
         u = await session.get(User, user_id)
@@ -92,7 +92,7 @@ async def comment(message: Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith("grade:"))
 async def owner_decision(call: CallbackQuery):
-    if call.from_user.id != settings.owner_id:
+    if not settings.is_owner(call.from_user.id):
         return await call.answer("Только владелец может принять решение.", show_alert=True)
     _, action, grade_id_raw = call.data.split(":")
     grade_id = int(grade_id_raw)
