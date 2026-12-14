@@ -1,4 +1,5 @@
 import html
+from datetime import datetime
 from aiogram import Router, F
 from aiogram.types import CallbackQuery, Message
 from aiogram.fsm.context import FSMContext
@@ -17,7 +18,7 @@ async def can_evaluate(user_id: int) -> bool:
         return True
     async with SessionLocal() as session:
         u = await session.get(User, user_id)
-        return bool(u and (u.is_admin or u.is_evaluator))
+        return bool(u and u.is_evaluator)
 
 @router.callback_query(F.data.startswith("review:"))
 async def open_review(call: CallbackQuery, state: FSMContext):
@@ -113,6 +114,7 @@ async def owner_decision(call: CallbackQuery):
         score_value, comment_value = grade.score, grade.comment
         if action == "approve":
             grade.status = "approved"
+            grade.approved_at = datetime.utcnow()
             sub.status = "Одобрено"
         elif action == "return":
             grade.status = "returned"
