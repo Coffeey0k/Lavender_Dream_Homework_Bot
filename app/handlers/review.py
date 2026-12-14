@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.db import SessionLocal
-from app.models import User, Submission, WorkVersion, Grade
+from app.models import User, Submission, Grade
 from app.states import ReviewFlow
 from app.keyboards import owner_grade_actions
 from app.config import settings
@@ -24,16 +24,21 @@ async def open_review(call: CallbackQuery, state: FSMContext):
         return await call.answer("Нет доступа", show_alert=True)
     sub_id = int(call.data.split(":")[1])
     async with SessionLocal() as session:
-        sub = await session.scalar(select(Submission).options(selectinload(Submission.versions), selectinload(Submission.student)).where(Submission.id == sub_id))
+        sub = await session.scalar(select(Submission).options(
+            selectinload(Submission.versions), selectinload(Submission.student),
+            selectinload(Submission.homework)
+        ).where(Submission.id == sub_id))
         if not sub or not sub.versions:
             return await call.answer("Работа не найдена", show_alert=True)
         version = sub.versions[-1]
         sub.status = "На проверке"
-        student = sub.student
+        student_name = sub.student.full_name
+        student_username = sub.student.username
+        homework_title = sub.homework.title
         await session.commit()
     await state.update_data(submission_id=sub_id, version_id=version.id)
     await state.set_state(ReviewFlow.score)
-    await call.message.answer_photo(version.file_id, caption=f"Работа #{sub_id}\nУченик: {student.full_name} (@{student.username or 'нет username'})\n\nВведи оценку от 1 до 10.")
+    await call.message.answer_photo(version.file_id, caption=f"Работа #{sub_id}\nЗадание: {homework_title}\nУченик: {student_name} (@{student_username or 'нет username'})\n\nВведи оценку от 1 до 10.")
     await call.answer()
 
 @router.message(ReviewFlow.score)
@@ -42,7 +47,8 @@ async def score(message: Message, state: FSMContext):
         return
     try:
         value = int(message.text)
-        if not 1 <= value <= 10: raise ValueError
+        if not 1 <= value <= 10:
+            raise ValueError
     except (ValueError, TypeError):
         return await message.answer("Оценка должна быть целым числом от 1 до 10.")
     await state.update_data(score=value)
@@ -59,12 +65,26 @@ async def comment(message: Message, state: FSMContext):
         grade = Grade(submission_id=data["submission_id"], version_id=data["version_id"],
                       evaluator_id=message.from_user.id, score=data["score"], comment=note)
         session.add(grade)
-        sub = await session.get(Submission, data["submission_id"])
+        sub = await session.scalar(select(Submission).options(
+            selectinload(Submission.student), selectinload(Submission.homework)
+        ).where(Submission.id == data["submission_id"]))
         sub.status = "Ожидает одобрения владельца"
         await session.flush()
         grade_id = grade.id
+        version = await session.get(__import__("app.models", fromlist=["WorkVersion"]).WorkVersion, data["version_id"])
+        student_name = sub.student.full_name
+        student_username = sub.student.username
+        homework_title = sub.homework.title
+        evaluator = await session.get(User, message.from_user.id)
+        evaluator_name = evaluator.full_name if evaluator else str(message.from_user.id)
+        evaluator_username = evaluator.username if evaluator else None
         await session.commit()
-    await message.bot.send_message(settings.owner_id, f"📝 Новая оценка на одобрение\nРабота #{data['submission_id']}\nОценка: {data['score']}/10\nКомментарий: {note or '—'}", reply_markup=owner_grade_actions(grade_id))
+    caption = (f"📝 Оценка ожидает одобрения владельца\nРабота #{data['submission_id']}\n"
+               f"Задание: {homework_title}\nУченик: {student_name} (@{student_username or 'нет username'})\n"
+               f"Проверяющий: {evaluator_name} (@{evaluator_username or 'нет username'})\n"
+               f"Оценка: {data['score']}/10\nКомментарий: {note or '—'}")
+    await message.bot.send_photo(settings.owner_id, version.file_id, caption=caption,
+                                 reply_markup=owner_grade_actions(grade_id))
     await state.clear()
     await message.answer("Оценка отправлена владельцу на одобрение.")
 
@@ -78,24 +98,36 @@ async def owner_decision(call: CallbackQuery):
         grade = await session.get(Grade, grade_id)
         if not grade or grade.status != "pending":
             return await call.answer("Эта оценка уже обработана.", show_alert=True)
-        sub = await session.get(Submission, grade.submission_id)
+        sub = await session.scalar(select(Submission).options(
+            selectinload(Submission.student), selectinload(Submission.homework)
+        ).where(Submission.id == grade.submission_id))
+        evaluator = await session.get(User, grade.evaluator_id)
         student_id = sub.student_id
+        student_name = sub.student.full_name
+        student_username = sub.student.username
+        homework_title = sub.homework.title
+        evaluator_name = evaluator.full_name if evaluator else str(grade.evaluator_id)
+        evaluator_username = evaluator.username if evaluator else None
+        score_value, comment_value = grade.score, grade.comment
         if action == "approve":
             grade.status = "approved"
             sub.status = "Одобрено"
-            score_value, comment_value = grade.score, grade.comment
         elif action == "return":
             grade.status = "returned"
             sub.status = "Возвращено на исправление"
-            score_value, comment_value = grade.score, grade.comment
         else:
             return await call.answer("Неизвестное действие", show_alert=True)
         await session.commit()
     if action == "approve":
-        await call.bot.send_message(settings.life_channel_id, f"🌷 Результат домашнего задания\nУченик: {student_id}\nОценка: {score_value}/10\nКомментарий: {comment_value or '—'}\n\nLavender Dream ♡")
-        await call.bot.send_message(student_id, f"🌷 Твоя работа одобрена! Оценка: {score_value}/10\n{comment_value or ''}")
-        await call.message.edit_text(call.message.text + "\n\n✅ Одобрено и опубликовано.")
+        public_text = (f"🌷 <b>Результат домашнего задания</b>\n"
+                       f"Ученик: {student_name} (@{student_username or 'нет username'})\n"
+                       f"Задание: {homework_title}\nОценка: <b>{score_value}/10</b>\n"
+                       f"Проверяющий: {evaluator_name} (@{evaluator_username or 'нет username'})\n"
+                       f"Комментарий: {comment_value or '—'}\n\nLavender Dream ♡")
+        await call.bot.send_message(settings.life_channel_id, public_text, parse_mode="HTML")
+        await call.bot.send_message(student_id, f"🌷 Твоя работа одобрена!\nЗадание: {homework_title}\nОценка: {score_value}/10\n{comment_value or ''}")
+        await call.message.edit_caption((call.message.caption or "") + "\n\n✅ Одобрено и опубликовано.", reply_markup=None)
     else:
         await call.bot.send_message(student_id, "↩️ Работа возвращена на исправление. Можешь отправить новую версию.")
-        await call.message.edit_text(call.message.text + "\n\n↩️ Возвращено на исправление.")
+        await call.message.edit_caption((call.message.caption or "") + "\n\n↩️ Возвращено на исправление.", reply_markup=None)
     await call.answer()
