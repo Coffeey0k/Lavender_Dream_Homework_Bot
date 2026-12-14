@@ -104,7 +104,7 @@ async def list_works(call: CallbackQuery):
     await call.answer()
 
 async def owner_only(user_id: int) -> bool:
-    return user_id == settings.owner_id
+    return settings.is_owner(user_id)
 
 @router.callback_query(F.data.startswith("role:"))
 async def role_start(call: CallbackQuery, state: FSMContext):
