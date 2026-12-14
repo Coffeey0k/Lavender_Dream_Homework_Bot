@@ -1,7 +1,8 @@
 import asyncio
 from aiogram import Bot, Dispatcher
 from app.config import settings
-from app.db import engine, Base
+from app.db import engine, Base, SessionLocal
+from app.models import User
 from app.handlers.all import router
 
 async def main():
@@ -10,6 +11,14 @@ async def main():
     dp.include_router(router)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    async with SessionLocal() as session:
+        owner = await session.get(User, settings.owner_id)
+        if owner is None:
+            owner = User(id=settings.owner_id, full_name="Владелец")
+            session.add(owner)
+        owner.is_admin = True
+        owner.is_evaluator = True
+        await session.commit()
     if settings.webhook_base_url:
         from fastapi import FastAPI, Request, Header, HTTPException
         import uvicorn
