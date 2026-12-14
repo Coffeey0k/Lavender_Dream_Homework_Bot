@@ -1,13 +1,11 @@
 import asyncio
 from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
 from app.config import settings
 from app.db import engine, Base
 from app.handlers.all import router
 
 async def main():
-    bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot = Bot(settings.bot_token)
     dp = Dispatcher()
     dp.include_router(router)
     async with engine.begin() as conn:
