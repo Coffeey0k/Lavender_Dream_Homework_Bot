@@ -40,7 +40,7 @@ async def initialize_database() -> None:
     logger.info("Database initialized")
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok"}
 
