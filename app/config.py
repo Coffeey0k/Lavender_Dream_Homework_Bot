@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     # OWNER_IDS accepts a comma-separated list. OWNER_ID remains supported
     # for backwards compatibility with existing Render environments.
     owner_ids_raw: str = Field(default="", alias="OWNER_IDS")
-    owner_id: int | None = Field(default=None, alias="OWNER_ID")
+    owner_id: str = Field(default="", alias="OWNER_ID")
     life_channel_id: int = Field(alias="LIFE_CHANNEL_ID")
     database_url: str = Field(alias="DATABASE_URL")
     webhook_base_url: str = Field(default="", alias="WEBHOOK_BASE_URL")
@@ -23,18 +23,22 @@ class Settings(BaseSettings):
     @property
     def owner_ids(self) -> set[int]:
         ids: set[int] = set()
-        if self.owner_id is not None:
-            ids.add(self.owner_id)
-
-        for raw_id in self.owner_ids_raw.split(","):
-            raw_id = raw_id.strip()
-            if raw_id:
-                try:
-                    ids.add(int(raw_id))
-                except ValueError as exc:
-                    raise ValueError(
-                        f"Invalid Telegram ID in OWNER_IDS: {raw_id!r}"
-                    ) from exc
+        # Accept comma-separated IDs in either OWNER_ID (legacy variable)
+        # or OWNER_IDS. This prevents Pydantic from trying to parse a CSV
+        # value as a single integer before the list parser can handle it.
+        for variable_name, raw_value in (
+            ("OWNER_ID", self.owner_id),
+            ("OWNER_IDS", self.owner_ids_raw),
+        ):
+            for raw_id in raw_value.split(","):
+                raw_id = raw_id.strip()
+                if raw_id:
+                    try:
+                        ids.add(int(raw_id))
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Invalid Telegram ID in {variable_name}: {raw_id!r}"
+                        ) from exc
 
         if not ids:
             raise ValueError("Set at least one owner using OWNER_IDS or OWNER_ID")
